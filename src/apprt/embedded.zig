@@ -26,6 +26,12 @@ const log = std.log.scoped(.embedded_window);
 pub const resourcesDir = internal_os.resourcesDir;
 
 pub const App = struct {
+    /// On Linux, GTK's GLArea doesn't support drawing from a different
+    /// thread. We use must_draw_from_app_thread so the renderer thread
+    /// sends redraw_surface messages instead of calling drawFrame directly.
+    /// The host then renders on the main thread with the GL context current.
+    pub const must_draw_from_app_thread = true;
+
     /// Because we only expect the embedding API to be used in embedded
     /// environments, the options are extern so that we can expose it
     /// directly to a C callconv and not pay for any translation costs.
@@ -343,6 +349,7 @@ pub const App = struct {
 pub const Platform = union(PlatformTag) {
     macos: MacOS,
     ios: IOS,
+    linux: Linux,
 
     // If our build target for libghostty is not darwin then we do
     // not include macos support at all.
@@ -356,6 +363,10 @@ pub const Platform = union(PlatformTag) {
         uiview: objc.Object,
     } else void;
 
+    /// Linux platform. The host manages the OpenGL context and ensures
+    /// it is current before calling any ghostty rendering functions.
+    pub const Linux = if (builtin.target.os.tag == .linux) struct {} else void;
+
     // The C ABI compatible version of this union. The tag is expected
     // to be stored elsewhere.
     pub const C = extern union {
@@ -365,6 +376,10 @@ pub const Platform = union(PlatformTag) {
 
         ios: extern struct {
             uiview: ?*anyopaque,
+        },
+
+        linux_: extern struct {
+            reserved_: ?*anyopaque,
         },
     };
 
@@ -385,6 +400,11 @@ pub const Platform = union(PlatformTag) {
                     break :ios error.UIViewMustBeSet);
                 break :ios .{ .ios = .{ .uiview = uiview } };
             } else error.UnsupportedPlatform,
+
+            .linux => if (Linux != void)
+                .{ .linux = .{} }
+            else
+                error.UnsupportedPlatform,
         };
     }
 };
@@ -395,6 +415,7 @@ pub const PlatformTag = enum(c_int) {
 
     macos = 1,
     ios = 2,
+    linux = 3,
 };
 
 pub const EnvVar = extern struct {

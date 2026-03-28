@@ -170,9 +170,10 @@ pub fn surfaceInit(surface: *apprt.Surface) !void {
         => try prepareContext(null),
 
         apprt.embedded => {
-            // TODO(mitchellh): this does nothing today to allow libghostty
-            // to compile for OpenGL targets but libghostty is strictly
-            // broken for rendering on this platforms.
+            // On Linux, the host must have the GL context current before
+            // surface creation. We use null getProcAddress so glad loads
+            // via dlopen (same approach as the GTK apprt).
+            try prepareContext(null);
         },
     }
 
@@ -209,9 +210,8 @@ pub fn threadEnter(self: *const OpenGL, surface: *apprt.Surface) !void {
         },
 
         apprt.embedded => {
-            // TODO(mitchellh): this does nothing today to allow libghostty
-            // to compile for OpenGL targets but libghostty is strictly
-            // broken for rendering on this platforms.
+            // With must_draw_from_app_thread=true, the renderer thread
+            // never calls drawFrame. No GL context needed on this thread.
         },
     }
 }
@@ -229,7 +229,7 @@ pub fn threadExit(self: *const OpenGL) void {
         },
 
         apprt.embedded => {
-            // TODO: see threadEnter
+            // No GL context to release on the renderer thread.
         },
     }
 }
